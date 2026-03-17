@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+    <Appenders>
+        <!-- Console: JSON structured output -->
+        <Console name="JsonConsole" target="SYSTEM_OUT">
+            <JsonTemplateLayout eventTemplateUri="classpath:jsonLayout.json"/>
+        </Console>
+
+        <!-- File: JSON structured output for ELK/Filebeat -->
+        <File name="JsonFile" fileName="logs/app-structured.log" append="true">
+            <JsonTemplateLayout eventTemplateUri="classpath:jsonLayout.json"/>
+        </File>
+
+        <!-- Console: Plain text output (SYSTEM_ERR so it doesn't mix with JSON) -->
+        <Console name="PlainConsole" target="SYSTEM_ERR">
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n"/>
+        </Console>
+
+        <!-- File: Plain text output -->
+        <File name="PlainFile" fileName="logs/app-plain.log" append="true">
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n"/>
+        </File>
+    </Appenders>
+
+    <Loggers>
+        <!-- Structured logger: JSON console + JSON file -->
+        <Logger name="com.example.logging.structured" level="DEBUG" additivity="false">
+            <AppenderRef ref="JsonConsole"/>
+            <AppenderRef ref="JsonFile"/>
+        </Logger>
+
+        <!-- Plain logger: plain text console + plain file -->
+        <Logger name="com.example.logging.plain" level="DEBUG" additivity="false">
+            <AppenderRef ref="PlainConsole"/>
+            <AppenderRef ref="PlainFile"/>
+        </Logger>
+
+        <!-- Root: JSON by default -->
+        <Root level="INFO">
+            <AppenderRef ref="JsonConsole"/>
+            <AppenderRef ref="JsonFile"/>
+        </Root>
+    </Loggers>
+</Configuration>

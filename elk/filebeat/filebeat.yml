@@ -1,0 +1,21 @@
+filebeat.inputs:
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/app/app-structured.log
+    fields:
+      log_type: structured
+    fields_under_root: true
+    json.keys_under_root: false
+    json.add_error_key: true
+
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/app/app-plain.log
+    fields:
+      log_type: plain
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["logstash:5044"]
