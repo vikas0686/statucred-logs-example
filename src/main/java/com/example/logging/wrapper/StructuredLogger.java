@@ -2,16 +2,14 @@ package com.example.logging.wrapper;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.slf4j.event.Level;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
+import org.slf4j.spi.LoggingEventBuilder;
 
 /**
- * Fluent structured logging wrapper around SLF4J.
- * Collects key-value pairs via MDC so they appear as top-level JSON fields
- * when using Log4j2's JsonTemplateLayout with MDC resolver.
+ * Fluent structured logging wrapper using SLF4J 2.x LoggingEventBuilder.
+ *
+ * Uses addKeyValue() instead of MDC — key-value pairs are scoped to a single
+ * log event with no thread-safety concerns or cleanup needed.
  *
  * Usage:
  *   StructuredLogger.getLogger(MyClass.class)
@@ -33,51 +31,37 @@ public class StructuredLogger {
     }
 
     public LogEntry info(String message) {
-        return new LogEntry(logger, Level.INFO, message);
+        return new LogEntry(logger.atInfo(), message);
     }
 
     public LogEntry warn(String message) {
-        return new LogEntry(logger, Level.WARN, message);
+        return new LogEntry(logger.atWarn(), message);
     }
 
     public LogEntry error(String message) {
-        return new LogEntry(logger, Level.ERROR, message);
+        return new LogEntry(logger.atError(), message);
     }
 
     public LogEntry debug(String message) {
-        return new LogEntry(logger, Level.DEBUG, message);
+        return new LogEntry(logger.atDebug(), message);
     }
 
     public static class LogEntry {
-        private final Logger logger;
-        private final Level level;
+        private final LoggingEventBuilder builder;
         private final String message;
-        private final Map<String, String> fields = new LinkedHashMap<>();
 
-        LogEntry(Logger logger, Level level, String message) {
-            this.logger = logger;
-            this.level = level;
+        LogEntry(LoggingEventBuilder builder, String message) {
+            this.builder = builder;
             this.message = message;
         }
 
         public LogEntry data(String key, Object value) {
-            fields.put(key, String.valueOf(value));
+            builder.addKeyValue(key, value);
             return this;
         }
 
         public void log() {
-            fields.forEach(MDC::put);
-            try {
-                switch (level) {
-                    case INFO  -> logger.info(message);
-                    case WARN  -> logger.warn(message);
-                    case ERROR -> logger.error(message);
-                    case DEBUG -> logger.debug(message);
-                    default    -> logger.info(message);
-                }
-            } finally {
-                fields.keySet().forEach(MDC::remove);
-            }
+            builder.log(message);
         }
     }
 }

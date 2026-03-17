@@ -8,6 +8,7 @@ This project demonstrates **why structured logging is superior** to plain text l
 
 - [The Problem](#the-problem)
 - [What Is Structured Logging?](#what-is-structured-logging)
+- [Why a Logging Wrapper?](#why-a-logging-wrapper)
 - [Project Structure](#project-structure)
 - [Prerequisites](#prerequisites)
 - [Setup & Run](#setup--run)
@@ -58,6 +59,82 @@ With **structured logs**, every piece of data is a searchable field. You type `e
 ```
 
 Both contain the same information. The difference is what you can **do** with it.
+
+---
+
+## Why a Logging Wrapper?
+
+This project includes a `StructuredLogger` wrapper built on top of SLF4J 2.x's `LoggingEventBuilder`. You might ask: why not just use SLF4J directly?
+
+### The Consistency Problem
+
+Without a wrapper, every developer logs differently:
+
+```java
+// Developer A — key=value in the message
+log.error("Payment failed for userId=123, errorCode=PAYMENT_DECLINED");
+
+// Developer B — different format, different key names
+log.error("payment failure | user: 123 | error: PAYMENT_DECLINED");
+
+// Developer C — forgets context entirely
+log.error("Payment failed");
+
+// Developer D — uses MDC but forgets to clean up
+MDC.put("userId", "123");
+log.error("Payment failed");
+// forgot MDC.remove() → userId leaks into every subsequent log line
+```
+
+None of these produce consistent, queryable structured data. Your Kibana dashboards and alerts break because there's no standard.
+
+### The Wrapper Solution
+
+The `StructuredLogger` enforces a single pattern across the entire team:
+
+```java
+log.error("Payment failed")
+   .data("userId", "USR-123")
+   .data("errorCode", "PAYMENT_DECLINED")
+   .data("gateway", "stripe")
+   .log();
+```
+
+Every developer uses the same fluent API. Every key-value pair ends up as a structured field. No variation, no drift.
+
+### What the Wrapper Does Internally
+
+It uses SLF4J 2.x's `LoggingEventBuilder` with `addKeyValue()`:
+
+```java
+public LogEntry data(String key, Object value) {
+    builder.addKeyValue(key, value);  // scoped to this single log event
+    return this;
+}
+
+public void log() {
+    builder.log(message);  // no cleanup needed, no thread-safety issues
+}
+```
+
+This is better than the older MDC approach because:
+
+| Aspect | MDC (old way) | LoggingEventBuilder (this wrapper) |
+|---|---|---|
+| Scope | Thread-local — leaks if you forget cleanup | Scoped to single log event — can't leak |
+| Thread safety | Must manually `put()` and `remove()` in try/finally | Automatic — no cleanup code needed |
+| API | Imperative — easy to forget or misuse | Fluent — hard to use wrong |
+| Code review | Reviewer must check for MDC cleanup | Nothing to check — it's safe by design |
+
+### What You Can Enforce via the Wrapper
+
+In a real codebase, you can extend the wrapper to:
+- **Require certain fields** — e.g. every ERROR log must have `errorCode`
+- **Validate values** — e.g. `userId` must match a pattern
+- **Add common fields automatically** — e.g. `service`, `environment`, `traceId`
+- **Ban raw SLF4J usage** — via a linting rule that flags direct `log.info()` calls
+
+The wrapper becomes your team's logging contract. New developers can't accidentally produce unstructured logs — the API simply doesn't allow it.
 
 ---
 
@@ -377,14 +454,14 @@ Both alerts are visible at:
 
 ```
 Java App
-  ├── StructuredLogger → MDC → Log4j2 → JsonTemplateLayout → logs/app-structured.log (JSON)
-  └── SLF4J Logger     → Log4j2 → PatternLayout           → logs/app-plain.log (text)
+  ├── StructuredLogger → LoggingEventBuilder.addKeyValue() → Log4j2 → JsonTemplateLayout → logs/app-structured.log (JSON)
+  └── SLF4J Logger     → Log4j2 → PatternLayout                                         → logs/app-plain.log (text)
          │
     Filebeat (watches both files, tags each with log_type)
          │
     Logstash
-      ├── log_type=structured → parse JSON, promote MDC fields to top level → app-structured-* index
-      └── log_type=plain      → keep raw message as-is                      → app-plain-* index
+      ├── log_type=structured → parse JSON, promote fields to top level → app-structured-* index
+      └── log_type=plain      → keep raw message as-is                  → app-plain-* index
          │
     Elasticsearch (two separate indices)
          │
