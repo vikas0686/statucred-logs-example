@@ -481,6 +481,14 @@ docker-compose down -v
 # Remove generated logs
 rm -rf logs/
 ```
+---
+## Lessons Learned
+
+The biggest challenge wasn't generating structured logs.
+
+The challenge was enforcing consistency across teams.
+
+Without a common logging contract, dashboards, alerts and operational tooling become fragile.
 
 ---
 
